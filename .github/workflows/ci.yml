@@ -1,0 +1,17 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-22.04, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cups libcups2-dev libxcb-cursor0 libegl1 libxkbcommon-x11-0 && pip install pycups
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest tests -q --ignore=tests/test_scale.py
+        env: { QT_QPA_PLATFORM: offscreen }
