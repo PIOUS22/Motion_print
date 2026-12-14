@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Motion Print
+GenericName=PDF print monitor and book printing manager
+Comment=Print, monitor, track and manage PDF printing, booklets and signatures
+Exec=motionprint %U
+Icon=motionprint
+Terminal=false
+Categories=Office;Printing;Graphics;
+MimeType=application/pdf;
+StartupWMClass=MotionPrint
+Keywords=print;pdf;booklet;duplex;
