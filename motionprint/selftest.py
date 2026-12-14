@@ -23,7 +23,9 @@ def _os_name():
     return f"{platform.system()} {platform.release()} ({platform.version()})"
 
 
-def run(print_test: str | None = None, as_json: bool = False) -> int:
+def run(print_test: str | None = None, as_json: bool = False, output: str | None = None) -> int:
+    global _OUT
+    _OUT = output
     results: list[tuple[str, str, str]] = []
 
     def rec(name, status, detail=""):
@@ -146,15 +148,28 @@ def run(print_test: str | None = None, as_json: bool = False) -> int:
     return _report(results, as_json, tmp)
 
 
+_OUT = None
+
+
+def _emit(text):
+    try:
+        print(text)
+    except Exception:
+        pass                                  # windowed exe: no console
+    if _OUT:
+        with open(_OUT, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+
 def _report(results, as_json, tmp):
     shutil.rmtree(tmp, ignore_errors=True)
     if as_json:
-        print(json.dumps([{"check": n, "status": s, "detail": d} for n, s, d in results], indent=2))
+        _emit(json.dumps([{"check": n, "status": s, "detail": d} for n, s, d in results], indent=2))
     else:
-        print(f"\nMotion Print {config.APP_VERSION} self-test\n" + "=" * 60)
+        _emit(f"\nMotion Print {config.APP_VERSION} self-test\n" + "=" * 60)
         for n, s, d in results:
-            print(f"[{s:4}] {n:16} {d}")
+            _emit(f"[{s:4}] {n:16} {d}")
         fails = sum(1 for _, s, _ in results if s == "FAIL")
-        print("=" * 60 + f"\n{'ALL CHECKS PASSED' if not fails else str(fails) + ' CHECK(S) FAILED'}"
+        _emit("=" * 60 + f"\n{'ALL CHECKS PASSED' if not fails else str(fails) + ' CHECK(S) FAILED'}"
               + (f"   ({sum(1 for _, s, _ in results if s == 'WARN')} warning(s))" if any(s == 'WARN' for _, s, _ in results) else ""))
     return 1 if any(s == "FAIL" for _, s, _ in results) else 0
