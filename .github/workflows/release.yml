@@ -1,0 +1,56 @@
+# Push a tag like v1.2.0 (tools/release.sh does it) -> builds every package -> tests them -> publishes ONE GitHub Release.
+# Installed copies of Motion Print read that release and notify their users.  NOT executed by the author: first run may need small fixes.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Stamp version and repository
+        shell: bash
+        run: python tools/set_version.py "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
+      - run: choco install innosetup -y --no-progress
+      - run: packaging\windows\build_windows.bat
+      - name: Self-test the built exe
+        run: dist\MotionPrint\MotionPrint.exe --selftest
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/packages/* }
+  linux:
+    runs-on: ubuntu-22.04            # oldest glibc we target (2.35) => widest Linux compatibility
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stamp version and repository
+        run: python3 tools/set_version.py "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
+      - run: sudo apt-get update && sudo apt-get install -y python3-venv python3-dev python3-cups libcups2-dev dpkg-dev rpm file libxcb-cursor0 libegl1 libxkbcommon-x11-0 cups
+      - run: packaging/linux/build_linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/packages/* }
+  distro-test:
+    needs: linux
+    runs-on: ubuntu-latest           # docker available: ubuntu 22.04/24.04, debian 12/13, fedora 40/41, openSUSE, arch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist/packages }
+      - run: python3 tools/set_version.py "${GITHUB_REF_NAME#v}"
+      - run: tools/test_in_containers.sh
+  publish:
+    needs: [windows, linux, distro-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
