@@ -247,19 +247,28 @@ def test_real_cups_pause_resume_cancel(tmp_path):
 
 # ------------------------------------------------------------------ data dirs, migration, updates
 def test_data_dirs(tmp_path, monkeypatch):
+    """Per-OS user data folder. Runs the branch that matches the OS the tests run on (Windows CI / Linux)."""
     from motionprint import config
     for k in ("MOTIONPRINT_HOME", "MOTIONPRINT_PORTABLE"):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setenv("HOME", str(tmp_path)); monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    assert config.user_data_root() == tmp_path / "xdg" / "motionprint"
-    monkeypatch.delenv("XDG_DATA_HOME")
-    assert config.user_data_root() == tmp_path / ".local" / "share" / "motionprint"
-    # legacy v1.0 folder is copied, not moved
-    (tmp_path / ".motionprint").mkdir(); (tmp_path / ".motionprint" / "motionprint.db").write_text("x")
-    d = config.data_dir()
-    assert (d / "motionprint.db").read_text() == "x" and (tmp_path / ".motionprint" / "motionprint.db").exists()
-    assert (d / "backups").is_dir() and (d / "exports").is_dir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    if os.name == "nt":
+        monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+        assert config.user_data_root() == tmp_path / "Roaming" / "MotionPrint"
+        d = config.data_dir()
+        assert d == tmp_path / "Roaming" / "MotionPrint"
+    else:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+        assert config.user_data_root() == tmp_path / "xdg" / "motionprint"
+        monkeypatch.delenv("XDG_DATA_HOME")
+        assert config.user_data_root() == tmp_path / ".local" / "share" / "motionprint"
+        # legacy v1.0 folder is copied, not moved
+        (tmp_path / ".motionprint").mkdir(); (tmp_path / ".motionprint" / "motionprint.db").write_text("x")
+        d = config.data_dir()
+        assert (d / "motionprint.db").read_text() == "x" and (tmp_path / ".motionprint" / "motionprint.db").exists()
+    assert (d / "backups").is_dir() and (d / "exports").is_dir() and (d / "logs").is_dir()
+    # these two work on every OS
     monkeypatch.setenv("MOTIONPRINT_PORTABLE", "1")
     assert config.user_data_root().name == "data"
     monkeypatch.setenv("MOTIONPRINT_HOME", str(tmp_path / "h"))
