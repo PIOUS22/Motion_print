@@ -17,9 +17,16 @@ jobs:
         shell: bash
         run: python tools/set_version.py "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
       - run: choco install innosetup -y --no-progress
-      - run: packaging\windows\build_windows.bat
-      - name: Self-test the built exe
-        run: dist\MotionPrint\MotionPrint.exe --selftest
+      - name: Build (venv, tests, PyInstaller, portable zip, installer)
+        shell: cmd
+        env: { REQUIRE_INSTALLER: "1" }
+        run: packaging\windows\build_windows.bat
+      - name: Self-test the built exe (a windowed exe has no console, so the report goes to a file)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\MotionPrint\MotionPrint.exe -ArgumentList "--selftest","--output","selftest.txt" -Wait -PassThru
+          if (Test-Path selftest.txt) { Get-Content selftest.txt } else { Write-Host "no report written" }
+          exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/packages/* }
   linux:
