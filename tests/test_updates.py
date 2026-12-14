@@ -22,14 +22,19 @@ def fake_get(rel, sums=""):
     return _get
 
 
-def test_versions_and_repo():
+def test_versions_and_repo(monkeypatch):
     assert updater.is_newer("1.2.0", "1.1.0") and updater.is_newer("1.10", "1.9") and not updater.is_newer("1.1.0", "1.1.0")
     class S:
         def __init__(s, v): s.v = v
         def get(s, k): return s.v
     assert updater.repo_from_settings(S("https://github.com/foo/bar/")) == "foo/bar"
-    assert updater.repo_from_settings(S("")) == ""                           # placeholder repo => disabled
+    # CI stamps the real repository into config.GITHUB_REPO before building, so pin both cases explicitly
+    monkeypatch.setattr(updater.config, "GITHUB_REPO", "YOUR-GITHUB-USER/motion-print")
+    assert updater.repo_from_settings(S("")) == ""                           # placeholder repo => updates disabled
     assert updater.repo_from_settings(S("bad repo name")) == ""
+    monkeypatch.setattr(updater.config, "GITHUB_REPO", "PIOUS22/Motion_print")
+    assert updater.repo_from_settings(S("")) == "PIOUS22/Motion_print"       # stamped by the release build
+    assert updater.repo_from_settings(S("other/repo")) == "other/repo"        # user setting wins
 
 
 @pytest.mark.parametrize("kind,expect", [("windows-setup", "MotionPrint-Setup.exe"), ("windows-portable", "MotionPrint-Portable-win64.zip"),
